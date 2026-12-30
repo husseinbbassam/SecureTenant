@@ -21,18 +21,14 @@ public class TenantValidationMiddleware
 
     public async Task InvokeAsync(HttpContext context, ITenantService tenantService)
     {
-        var tenantId = tenantService.GetCurrentTenantId();
-
         // Skip validation for configured bypass paths
-        var path = context.Request.Path.Value?.ToLowerInvariant() ?? string.Empty;
-        foreach (var bypassPath in _bypassPaths)
+        if (_bypassPaths.Any(bypassPath => Matches(context.Request.Path, bypassPath)))
         {
-            if (path.StartsWith(bypassPath, StringComparison.OrdinalIgnoreCase))
-            {
-                await _next(context);
-                return;
-            }
+            await _next(context);
+            return;
         }
+
+        var tenantId = tenantService.GetCurrentTenantId();
 
         // If a tenant ID is provided, validate it
         if (!string.IsNullOrEmpty(tenantId))
@@ -52,6 +48,12 @@ public class TenantValidationMiddleware
 
         await _next(context);
     }
+
+    // "/" means the root page only. As a prefix it would match, and so bypass, every path.
+    private static bool Matches(PathString path, string bypassPath) =>
+        bypassPath == "/"
+            ? path == "/"
+            : path.StartsWithSegments(bypassPath.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>

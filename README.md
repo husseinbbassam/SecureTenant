@@ -2,9 +2,20 @@
 
 [![CI](https://github.com/husseinbbassam/SecureTenant/actions/workflows/ci.yml/badge.svg)](https://github.com/husseinbbassam/SecureTenant/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![.NET](https://img.shields.io/badge/.NET-9.0-512BD4)](https://dotnet.microsoft.com/download/dotnet/9.0)
+[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/download/dotnet/10.0)
 
-**SecureTenant** is a multi-tenant Identity Provider built with .NET 9, C# 13, and [OpenIddict](https://github.com/openiddict/openiddict-core). It provides secure authentication and authorization services with automatic tenant isolation using a single database with discriminator column approach.
+**SecureTenant** is a multi-tenant authorization server built with .NET 10 and [OpenIddict](https://github.com/openiddict/openiddict-core). It isolates tenants in a single database with a discriminator column.
+
+## Project Status
+
+| Area | State |
+|------|-------|
+| Client credentials flow, with the tenant bound to the client | Works, covered by tests |
+| Tenant validation and per-tenant query filters | Works, covered by tests |
+| Sample API that validates the issued tokens | Works, covered by tests |
+| Authorization code and refresh token flows | Token endpoint only. The `/connect/authorize` action and the login page are not implemented, so users cannot sign in yet |
+| Admin endpoints | Implemented, but nothing creates an `Admin` user or role yet |
+| Clients and tenants | Not seeded. See `AuthServerTests` for how to register them |
 
 ## Architecture
 
@@ -24,12 +35,11 @@ The solution consists of four projects:
 
 ### 3. SecureTenant.Auth
 - OpenIddict Authorization Server
-- Supports multiple OAuth 2.0 / OIDC flows:
-  - **Authorization Code Flow with PKCE** (for end-users)
-  - **Client Credentials Flow** (for machine-to-machine)
-  - **Refresh Token Flow** with sliding expiration
+- **Client Credentials Flow** for machine-to-machine access. The tenant is read from the client
+  registration (`tenant_id` property), and a request that names another tenant is rejected
+- Authorization Code Flow with PKCE and Refresh Token Flow are configured, but see the status above
 - Custom JWT claims: `tenant_id`, `user_hierarchy`, `membership_level`
-- `TenantValidationMiddleware` — validates the incoming tenant on every request
+- `TenantValidationMiddleware` — rejects unknown and inactive tenants, except on the configured bypass paths
 - OIDC Discovery at `/.well-known/openid-configuration`
 
 ### 4. SecureTenant.ProtectedApi
@@ -45,11 +55,10 @@ The solution consists of four projects:
   - Subdomain (e.g., `tenant1.example.com` → `tenant1`, configurable)
 
 ### Security
-- OpenIddict 6.0 — OAuth 2.0 and OpenID Connect
-- Authorization Code Flow with PKCE
-- Client Credentials Flow
-- Refresh tokens with configurable expiration
-- Development signing/encryption certificates (swap for production certificates)
+- OpenIddict 6.4 — OAuth 2.0 and OpenID Connect
+- Signed JWT access tokens that APIs can validate with the public key
+- Development certificates in the Development environment only. Elsewhere, the server does not start
+  until `SecureTenant:SigningCertificateThumbprint` and `SecureTenant:EncryptionCertificateThumbprint` are set
 
 ### Custom Claims
 - `tenant_id` — Included in access and identity tokens
@@ -60,7 +69,7 @@ The solution consists of four projects:
 ## Getting Started
 
 ### Prerequisites
-- [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) or later
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later
 
 ### Building and Running
 
@@ -114,6 +123,8 @@ All SecureTenant settings live under a single `"SecureTenant"` key in `appsettin
   }
 }
 ```
+
+A bypass path also covers everything below it, except `/`, which is the root page only.
 
 ### Switching the Database
 
@@ -236,11 +247,10 @@ SecureTenant/
 
 | Technology | Version | Purpose |
 |-----------|---------|---------|
-| **.NET** | 9.0 | Runtime |
-| **C#** | 13 | Language |
-| **OpenIddict** | 6.0 | OAuth 2.0 / OIDC server |
-| **Entity Framework Core** | 9.0 | ORM + multi-tenant data isolation |
-| **ASP.NET Core Identity** | 9.0 | User management |
+| **.NET** | 10.0 | Runtime |
+| **OpenIddict** | 6.4 | OAuth 2.0 / OIDC server |
+| **Entity Framework Core** | 10.0 | ORM + multi-tenant data isolation |
+| **ASP.NET Core Identity** | 10.0 | User management |
 | **SQLite** | — | Development database |
 
 ## OAuth 2.0 Endpoints
@@ -248,7 +258,7 @@ SecureTenant/
 | Endpoint | Path |
 |----------|------|
 | Discovery document | `GET /.well-known/openid-configuration` |
-| Authorization | `GET /connect/authorize` |
+| Authorization (not implemented yet) | `GET /connect/authorize` |
 | Token | `POST /connect/token` |
 | UserInfo | `GET|POST /connect/userinfo` |
 | Introspection | `POST /connect/introspect` |
@@ -261,20 +271,14 @@ SecureTenant/
 
 ### HTTP in Development
 
-The server is configured to accept plain HTTP requests via:
-```csharp
-options.UseAspNetCore()
-       .DisableTransportSecurityRequirement();
-```
-
-**Remove `DisableTransportSecurityRequirement()` in production and use HTTPS only.**
+The server accepts plain HTTP requests in the Development environment only.
 
 ### Multi-Tenant Data Isolation
 
 All queries on entities implementing `ITenantEntity` are automatically filtered by the current tenant:
 
 ```csharp
-entity.HasQueryFilter(e => e.TenantId == _tenantProvider.GetCurrentTenantId());
+entity.HasQueryFilter(e => e.TenantId == CurrentTenantId);
 ```
 
 `SaveChanges` / `SaveChangesAsync` also automatically set `TenantId` on any newly `Added` entities.

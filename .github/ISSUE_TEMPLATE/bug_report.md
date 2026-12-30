@@ -27,7 +27,7 @@ A clear and concise description of what actually happened. Include any error mes
 ## Environment
 
 - **OS:** [e.g. Windows 11, Ubuntu 22.04]
-- **.NET SDK version:** [e.g. 9.0.101] (run `dotnet --version`)
+- **.NET SDK version:** [e.g. 10.0.100] (run `dotnet --version`)
 - **SecureTenant version / commit:** [e.g. v1.0.0 or commit SHA]
 - **Database provider:** [e.g. SQLite, SQL Server]
 

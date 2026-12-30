@@ -41,7 +41,7 @@ public class TenantResolutionOptions
     public bool EnableSubdomainResolution { get; set; } = true;
 
     /// <summary>
-    /// Paths that should bypass tenant validation, expressed as path prefixes.
+    /// Paths that should bypass tenant validation, expressed as path prefixes. <c>"/"</c> matches the root page only.
     /// Defaults to <c>["/.well-known", "/health", "/"]</c>.
     /// </summary>
     public IList<string> BypassPaths { get; set; } = ["/.well-known", "/health", "/"];

@@ -255,36 +255,4 @@ public class MultiTenancyIsolationTests
 
         return new ApplicationDbContext(options, tenantProvider);
     }
-
-    [Fact]
-    public void Subdomain_Mapping_Converts_tenantA_To_TenantA()
-    {
-        // Test the subdomain mapping logic used by TenantService
-        var tenantId = MapSubdomainToTenantId("tenanta");
-        Assert.Equal("TenantA", tenantId);
-    }
-
-    [Fact]
-    public void Subdomain_Mapping_Converts_tenantB_To_TenantB()
-    {
-        var tenantId = MapSubdomainToTenantId("tenantb");
-        Assert.Equal("TenantB", tenantId);
-    }
-    
-    /// <summary>
-    /// Helper method that replicates the subdomain mapping logic from TenantService
-    /// </summary>
-    private string? MapSubdomainToTenantId(string subdomain)
-    {
-        if (subdomain.StartsWith("tenant"))
-        {
-            var suffix = subdomain.Substring("tenant".Length);
-            if (!string.IsNullOrEmpty(suffix))
-            {
-                return "Tenant" + char.ToUpperInvariant(suffix[0]) + suffix.Substring(1);
-            }
-        }
-        
-        return null;
-    }
 }

@@ -95,18 +95,36 @@ builder.Services.AddOpenIddict()
         );
 
         // Configure encryption and signing credentials
-        // For development: use development signing and encryption keys
-        // For production: use options.AddSigningCertificate() / options.AddEncryptionCertificate()
-        options.AddDevelopmentEncryptionCertificate()
-               .AddDevelopmentSigningCertificate();
+        if (builder.Environment.IsDevelopment())
+        {
+            options.AddDevelopmentEncryptionCertificate()
+                   .AddDevelopmentSigningCertificate();
+        }
+        else if (builder.Environment.IsEnvironment("Testing"))
+        {
+            options.AddEphemeralEncryptionKey()
+                   .AddEphemeralSigningKey();
+        }
+        else
+        {
+            options.AddEncryptionCertificate(GetRequiredSetting("SecureTenant:EncryptionCertificateThumbprint"))
+                   .AddSigningCertificate(GetRequiredSetting("SecureTenant:SigningCertificateThumbprint"));
+        }
+
+        // APIs validate access tokens with the public signing key, so the tokens are signed but not encrypted
+        options.DisableAccessTokenEncryption();
 
         // Register the ASP.NET Core host and configure the ASP.NET Core-specific options
-        options.UseAspNetCore()
+        var aspNetCore = options.UseAspNetCore()
                .EnableAuthorizationEndpointPassthrough()
                .EnableTokenEndpointPassthrough()
                .EnableUserInfoEndpointPassthrough()
-               .EnableStatusCodePagesIntegration()
-               .DisableTransportSecurityRequirement(); // Allow HTTP for development - remove in production
+               .EnableStatusCodePagesIntegration();
+
+        if (builder.Environment.IsDevelopment())
+        {
+            aspNetCore.DisableTransportSecurityRequirement(); // Allow plain HTTP
+        }
     })
 
     // Register the OpenIddict validation components
@@ -173,6 +191,9 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.Run();
+
+string GetRequiredSetting(string key) => builder.Configuration[key]
+    ?? throw new InvalidOperationException($"Set '{key}' to run outside the Development environment.");
 
 // Make Program class accessible for testing
 public partial class Program { }

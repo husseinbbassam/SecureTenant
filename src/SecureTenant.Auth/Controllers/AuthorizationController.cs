@@ -51,6 +51,20 @@ public class AuthorizationController : ControllerBase
             var application = await _applicationManager.FindByClientIdAsync(request.ClientId!) ??
                 throw new InvalidOperationException("The application details cannot be found.");
 
+            // The tenant comes from the client registration. The request can name it, but not choose it.
+            var tenantId = await GetTenantIdAsync(application);
+            var requestedTenantId = _tenantProvider.GetCurrentTenantId();
+            if (!string.IsNullOrEmpty(requestedTenantId) && requestedTenantId != tenantId)
+            {
+                return Forbid(
+                    authenticationSchemes: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
+                    properties: new AuthenticationProperties(new Dictionary<string, string?>
+                    {
+                        [OpenIddictServerAspNetCoreConstants.Properties.Error] = Errors.UnauthorizedClient,
+                        [OpenIddictServerAspNetCoreConstants.Properties.ErrorDescription] = "The client does not belong to this tenant."
+                    }));
+            }
+
             var identity = new ClaimsIdentity(
                 authenticationType: TokenValidationParameters.DefaultAuthenticationType,
                 nameType: Claims.Name,
@@ -59,8 +73,12 @@ public class AuthorizationController : ControllerBase
             identity.SetClaim(Claims.Subject, await _applicationManager.GetClientIdAsync(application));
             identity.SetClaim(Claims.Name, await _applicationManager.GetDisplayNameAsync(application));
 
-            // Add custom tenant claim
-            var tenantId = _tenantProvider.GetCurrentTenantId();
+            identity.SetScopes(request.GetScopes());
+            if (request.HasScope("api"))
+            {
+                identity.SetResources("api");
+            }
+
             if (!string.IsNullOrEmpty(tenantId))
             {
                 identity.SetClaim("tenant_id", tenantId);
@@ -133,6 +151,12 @@ public class AuthorizationController : ControllerBase
         }
 
         throw new InvalidOperationException("The specified grant type is not supported.");
+    }
+
+    private async Task<string?> GetTenantIdAsync(object application)
+    {
+        var properties = await _applicationManager.GetPropertiesAsync(application);
+        return properties.TryGetValue("tenant_id", out var tenantId) ? tenantId.GetString() : null;
     }
 
     [HttpGet("~/connect/userinfo")]
