@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using SecureTenant.Core.Interfaces;
@@ -39,7 +40,7 @@ public class TenantProvider : ITenantProvider
         if (_resolutionOptions.EnableSubdomainResolution)
         {
             var host = httpContext.Request.Host.Host;
-            if (!string.IsNullOrEmpty(host))
+            if (!string.IsNullOrEmpty(host) && !IPAddress.TryParse(host, out _))
             {
                 var parts = host.Split('.');
                 if (parts.Length > 2)
